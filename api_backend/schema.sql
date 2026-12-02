@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS audit_requests (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ reference_code VARCHAR(32) NOT NULL UNIQUE,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ full_name VARCHAR(180) NOT NULL,
+ work_email VARCHAR(254) NOT NULL,
+ company VARCHAR(180) NOT NULL,
+ role_title VARCHAR(180),
+ workflow_type VARCHAR(180),
+ monthly_volume VARCHAR(32),
+ message TEXT NOT NULL,
+ roi_snapshot JSON
+) ENGINE=InnoDB CHARACTER SET utf8mb4;
