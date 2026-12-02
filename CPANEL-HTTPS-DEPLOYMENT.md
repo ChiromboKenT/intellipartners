@@ -12,7 +12,7 @@ GitHub builds and tests each candidate. An approved release contains the built s
 | Domain document root | In cPanel **Domains**, find intellipartners.co.za and copy its document root. |
 | Home directory | Run `printf '%s\n' "$HOME"` in cPanel Terminal. Examples below use /home/intelln5c4h2. |
 | Application interpreter | Copy the Python virtual environment path shown by **Setup Python App**. Use its bin/python executable. |
-| Database identity | Record the full cPanel-prefixed database name, username and password. |
+| Database identity | Use the existing database intelln5c4h2_leads. Record the assigned runtime username and password separately. |
 | Mailbox settings | In **Email Accounts → Connect Devices**, find the TLS hostname and authenticated mailbox. The worker uses SMTP over TLS on port 465. |
 
 Confirm you have File Manager, Terminal, Cron Jobs, a Python 3.11+ Passenger app, MySQL and rsync. The account needs outbound access to GitHub, GitHub release asset hosts, Python package downloads and its mail server. Node runs on GitHub. External SSH, SSH deploy keys, OIDC and Oracle OCIDs are unnecessary for this path.
@@ -39,14 +39,28 @@ For a **private** repository, generate a fine-grained GitHub personal access tok
 ## 3. Prepare cPanel for the first release
 
 1. Use **Backup Wizard** to back up the current site and database. Check SSL/TLS for the public domain.
-2. In **Manage My Databases**, create the leads database and a dedicated runtime user, then add that user to the database with SELECT, INSERT and UPDATE permissions. Use an administrative login for schema changes.
-3. In **phpMyAdmin**, select the intended database and import [schema.sql](api_backend/schema.sql), then [lead_operations.sql](api_backend/lead_operations.sql). For an existing installation, inspect the tables first and apply only missing setup. Confirm audit_requests, lead_notifications and lead_feedback exist and that audit_requests uses InnoDB.
+2. In **Manage My Databases**, select **intelln5c4h2_leads**. Assign the runtime user SELECT, INSERT and UPDATE privileges on that database. Use an administrative login for the one-time support table import.
+3. In **phpMyAdmin**, select **intelln5c4h2_leads → SQL** and run the read-only checks below. Keep the existing **audit_requests** table and its rows. Skip schema.sql on this account.
+
+   ```sql
+   SELECT DATABASE();
+   SHOW CREATE TABLE intelln5c4h2_leads.audit_requests;
+   SHOW TABLES FROM intelln5c4h2_leads LIKE 'lead_notifications';
+   SHOW TABLES FROM intelln5c4h2_leads LIKE 'lead_feedback';
+   ```
+
+   Production is confirmed as InnoDB with utf8mb4_unicode_ci. Its auto-increment id and unique 24-character reference_code support the current insert. Field limits are 120 characters for full name and role, 160 for email and company, 100 for workflow and 60 for monthly volume. The existing status enum defaults to new. The worker records follow-up stages separately in lead_feedback. Current submissions leave roi_snapshot NULL.
+
+   The existing ip_hash is CHAR(64) NOT NULL with no default. Configure LEAD_IP_HASH_KEY before enabling the form. New records store a 64-character keyed digest of the connection peer address.
+
+   Import [lead_operations.sql](api_backend/lead_operations.sql) into the selected database. It creates only missing lead_notifications and lead_feedback tables. If either already exists, compare its full definition with the file; CREATE TABLE IF NOT EXISTS does not upgrade an existing definition. Verify reference_code character sets and collations are compatible across the three tables for the worker joins.
+
 4. In **Setup Python App**, create a Python 3.11+ application rooted at api_backend outside the public directory. Set the URL to intellipartners.co.za/api, startup file to passenger_wsgi.py and entry point to application. Record the interpreter path.
 5. In File Manager, show hidden files. Create .env in the private API root and enter the actual values below. Set permissions to 600. Existing installations should edit their existing file and retain their credentials.
 
 ```dotenv
 DB_HOST=localhost
-DB_NAME=YOUR_PREFIXED_DB_NAME
+DB_NAME=intelln5c4h2_leads
 DB_USER=YOUR_PREFIXED_DB_USER
 DB_PASS=YOUR_DB_PASSWORD
 SMTP_HOST=YOUR_TLS_MAIL_HOST
@@ -56,6 +70,8 @@ SMTP_PASS=YOUR_MAILBOX_PASSWORD
 NOTIFY_TO=info@intellipartners.co.za
 SEND_LEAD_RECEIPT=0
 ```
+
+Generate a private key in cPanel Terminal with `openssl rand -hex 32` and add `LEAD_IP_HASH_KEY=YOUR_GENERATED_VALUE` to the API .env. Keep it on the hosting account. Restart Passenger after configuration changes.
 
 6. Merge the rules from [public/.htaccess](public/.htaccess) into the domain root's .htaccess. Keep the host-generated Passenger directives and existing api/ directory. The release script preserves them. Confirm inbound requests to /api reach Passenger.
 7. For email delivery, check the sending domain in **Email Deliverability**. Keep customer receipts disabled until team notifications have been tested.

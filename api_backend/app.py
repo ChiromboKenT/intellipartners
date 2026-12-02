@@ -1,3 +1,4 @@
+import hmac
 import json
 import os
 import re
@@ -23,18 +24,21 @@ def connect_db():
     )
 
 
-def save_lead(reference, fields, snapshot):
+def save_lead(reference, fields, snapshot, client_ip=None):
     jobs = ["team"]
     if os.getenv("SEND_LEAD_RECEIPT") == "1":
         jobs.append("receipt")
     with connect_db() as connection, connection.cursor() as cursor:
-        cursor.execute(
-            """INSERT INTO audit_requests
-            (reference_code, full_name, work_email, company, role_title,
-             workflow_type, monthly_volume, message, roi_snapshot)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (reference, *fields.values(), json.dumps(snapshot) if snapshot else None),
-        )
+        # Older installations have no ip_hash column. Enable it explicitly
+        # when the existing table requires a value.
+        columns = "reference_code, full_name, work_email, company, role_title, workflow_type, monthly_volume, message, roi_snapshot"
+        values = [reference, *fields.values(), json.dumps(snapshot) if snapshot else None]
+        key = os.getenv("LEAD_IP_HASH_KEY")
+        if key:
+            columns += ", ip_hash"
+            values.append(hmac.digest(key.encode(), (client_ip or "unknown").encode(), "sha256").hex())
+        placeholders = ", ".join(["%s"] * len(values))
+        cursor.execute(f"INSERT INTO audit_requests ({columns}) VALUES ({placeholders})", values)
         cursor.executemany(
             "INSERT INTO lead_notifications (reference_code, kind) VALUES (%s, %s)",
             [(reference, kind) for kind in jobs],
@@ -58,8 +62,8 @@ def contact():
     reference = "IP-" + datetime.now(timezone.utc).strftime("%y%m") + "-" + secrets.token_hex(5).upper()
     if data.get("websiteUrl") or data.get("website_url"):
         return jsonify(ok=True, referenceCode=reference)
-    lengths = {"fullName": 180, "workEmail": 254, "company": 180, "roleTitle": 180,
-               "workflowType": 180, "monthlyVolume": 32, "message": 5000}
+    lengths = {"fullName": 120, "workEmail": 160, "company": 160, "roleTitle": 120,
+               "workflowType": 100, "monthlyVolume": 60, "message": 5000}
     fields = {}
     for key, limit in lengths.items():
         value = data.get(key, "")
@@ -74,7 +78,7 @@ def contact():
     if snapshot is not None and not isinstance(snapshot, dict):
         return jsonify(ok=False, error="Invalid ROI attachment."), 400
     try:
-        save_lead(reference, fields, snapshot)
+        save_lead(reference, fields, snapshot, request.remote_addr)
     except (KeyError, pymysql.MySQLError):
         app.logger.exception("Lead storage failed")
         return jsonify(ok=False, error="We could not save your request. Please email it directly."), 503

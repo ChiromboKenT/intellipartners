@@ -128,7 +128,7 @@ export function AuditContactSection() {
                     name={k}
                     type={k === "workEmail" ? "email" : "text"}
                     required={k !== "roleTitle"}
-                    maxLength={k === "workEmail" ? 254 : 180}
+                    maxLength={k === "workEmail" || k === "company" ? 160 : 120}
                     aria-invalid={!!errors[k]}
                     aria-describedby={errors[k] ? k + "Error" : undefined}
                   />

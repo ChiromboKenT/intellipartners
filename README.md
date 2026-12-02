@@ -39,7 +39,8 @@ For a new database import `api_backend/schema.sql` and then `api_backend/lead_op
 
 ```dotenv
 DB_HOST=localhost
-DB_NAME=
+DB_NAME=intelln5c4h2_leads
+LEAD_IP_HASH_KEY=
 DB_USER=
 DB_PASS=
 SMTP_HOST=
@@ -50,12 +51,14 @@ NOTIFY_TO=
 SEND_LEAD_RECEIPT=0
 ```
 
+Generate LEAD_IP_HASH_KEY with `openssl rand -hex 32` and store it privately in the API .env before taking submissions. Production and the new-install schema require a 64-character ip_hash.
+
 Vite proxies `/api` to port 5000. Keep outbound processing disabled in a developer environment unless using a test SMTP server. The request endpoint persists the lead and its queued jobs in one transaction and returns a reference.
 
 ## Connect cPanel and deploy
 
 1. In **Git Version Control**, clone the private repository into a directory outside the domain document root, for example `~/repositories/intellipartners`. Configure a repo-scoped, read-only SSH deploy key if the host needs one and verify its Git host key. Use **Update from Remote** to pull a reviewed release. Keep the Git checkout and application secrets outside the public directory.
-2. In **Manage My Databases**, provision the database and a dedicated app user. Import the SQL files using phpMyAdmin with an administrative login. Grant the app user the data privileges it needs for runtime. Use the full cPanel-prefixed database and username in the environment.
+2. In **Manage My Databases**, select the existing intelln5c4h2_leads database and assign a dedicated app user. Follow the [existing-table checks and support-table import](CPANEL-HTTPS-DEPLOYMENT.md#3-prepare-cpanel-for-the-first-release), including the required LEAD_IP_HASH_KEY configuration. Grant the app user the data privileges it needs for runtime. Use the full cPanel-prefixed database and username in the environment.
 3. In **Setup Python App**, use at least Python 3.11, set the application root to `api_backend` outside the document root, mount the domain at `/api`, use `passenger_wsgi.py` as the startup file and `application` as the entry point. If the host exposes **Application Manager**, use its WSGI/Passenger flow. Record the exact virtual environment Python path shown by cPanel.
 4. Copy `app.py`, `passenger_wsgi.py`, `lead_jobs.py` and `requirements.txt` from the approved checkout to the application root. Run `/absolute/virtualenv/bin/python -m pip install -r requirements.txt` from that root. Set the environment values in a private `.env` there and run `chmod 600 .env`. The API and cron worker both load that file. Restart Passenger from cPanel.
 5. With the same Git revision, run `npm ci && npm run build` on a machine with Node. Upload the **contents** of `dist` into your domain's document root. Upload the new `assets` before replacing `index.html`. Preserve the host-managed `api/`, `.well-known/`, and any existing hosting directives. Merge the rules from `public/.htaccess` if needed so requests under `/api` reach Passenger. Build locally if the host does not provide a compatible Node version.
@@ -134,8 +137,7 @@ command -v rsync
 Create the private API .env using the keys above. Use the actual TLS SMTP host and port 465 for this worker. For a new database, select it in phpMyAdmin and import schema.sql followed by lead_operations.sql. Alternatively, from the private checkout use the following, replacing the two identifiers with your cPanel-prefixed values. The client prompts for the password.
 
 ```bash
-mysql -u ACCOUNT_DBUSER -p ACCOUNT_DATABASE < api_backend/schema.sql
-mysql -u ACCOUNT_DBUSER -p ACCOUNT_DATABASE < api_backend/lead_operations.sql
+mysql -u ACCOUNT_DBUSER -p intelln5c4h2_leads < api_backend/lead_operations.sql
 ```
 
 For an existing database use the migration instructions above. In File Manager enable **Show Hidden Files**. Merge public/.htaccess into the domain root once, preserving hosting directives and the Passenger configuration inside api/. The release script deliberately excludes the root .htaccess.

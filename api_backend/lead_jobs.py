@@ -49,7 +49,7 @@ def render_receipt_html(job):
                 Hi {name},
               </p>
               <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#374151;">
-                We have received your architecture audit request, and a member of our engineering team will review your workflow details and respond within <strong>4 business hours</strong>.
+                We have received your architecture audit request, and a member of our engineering team will review your workflow details and respond within <strong>2 business days</strong>.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin:0 0 24px 0;">
                 <tr>
@@ -138,7 +138,7 @@ def deliver(job):
         )))
 
     with smtplib.SMTP_SSL(os.environ["SMTP_HOST"], int(os.getenv("SMTP_PORT", "465")),
-                          context=ssl.create_default_context(), timeout=5) as smtp:
+                          context=ssl.create_default_context(), timeout=60) as smtp:
         smtp.login(sender, os.environ["SMTP_PASS"])
         smtp.send_message(message)
 

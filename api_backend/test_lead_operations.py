@@ -26,6 +26,22 @@ class LeadOperationsTests(unittest.TestCase):
             ])
             connection.commit.assert_called_once()
 
+    def test_optional_ip_hash_matches_insert_shape(self):
+        fields = dict(fullName="Test", workEmail="test@example.org", company="Test",
+                      roleTitle="", workflowType="AP", monthlyVolume="", message="Audit")
+        for key in ("", "test-only-key"):
+            with self.subTest(enabled=bool(key)), patch("app.connect_db") as connect, patch.dict(
+                os.environ, {"LEAD_IP_HASH_KEY": key}
+            ):
+                cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+                save_lead("IP-TEST", fields, None, "192.0.2.1")
+                sql, values = cursor.execute.call_args.args
+                self.assertEqual("ip_hash" in sql, bool(key))
+                self.assertEqual(sql.count("%s"), len(values))
+                self.assertNotIn("192.0.2.1", values)
+                if key:
+                    self.assertRegex(values[-1], r"^[0-9a-f]{64}$")
+
     def test_job_write_error_prevents_commit(self):
         with patch("app.connect_db") as connect:
             connection = connect.return_value.__enter__.return_value
@@ -52,3 +68,4 @@ class LeadOperationsTests(unittest.TestCase):
         self.assertTrue(any("due_at=%s" in sql for sql in statements))
         self.assertTrue(any("failed_at=CURRENT_TIMESTAMP" in sql for sql in statements))
         self.assertEqual(connection.commit.call_count, 3)
+
